@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -34,7 +35,7 @@ public class Balloon : MonoBehaviour
 
     [Header("距离判定（不依赖物理引擎，防高速穿透）")]
     [Tooltip("箭经过气球中心多近算命中；会乘以碰撞体半径")]
-    public float hitRadiusMultiplier = 1.6f;
+    public float hitRadiusMultiplier = 2f;
     [Tooltip("开启后每帧检测飞行中的箭，真机高速箭也能命中")]
     public bool useDistanceHitCheck = true;
 
@@ -128,41 +129,50 @@ public class Balloon : MonoBehaviour
             _body.Rotate(0f, spinSpeed * Time.deltaTime, 0f, Space.World);
         }
 
-        if (useDistanceHitCheck) CheckArrowHits();
+        // 命中检测交给 Arrow 在 LateUpdate 里统一处理：
+        // 那时箭的位置已经是这一帧最终位置，线段一定覆盖真实位移。
     }
 
-    /// <summary>
-    /// 不依赖物理引擎的命中判定：把箭这一帧走过的线段和气球球心做距离比较。
-    /// 这样即使箭一帧跨过整个气球（隧穿）也能命中。
-    /// </summary>
-    void CheckArrowHits()
-    {
-        var list = Arrow.Flying;
-        if (list.Count == 0) return;
+    static readonly List<Balloon> Active = new List<Balloon>(32);
 
+    void OnEnable()
+    {
+        if (!Active.Contains(this)) Active.Add(this);
+    }
+
+    void OnDisable()
+    {
+        Active.Remove(this);
+    }
+
+    /// <summary>由箭每帧调用：用线段扫过所有气球，避免高速穿透漏判。</summary>
+    public static void HitSegmentAll(Vector3 from, Vector3 to)
+    {
+        for (int i = Active.Count - 1; i >= 0; i--)
+        {
+            Balloon b = Active[i];
+            if (b == null)
+            {
+                Active.RemoveAt(i);
+                continue;
+            }
+            if (b.IsPopped) continue;
+            b.TryHitSegment(from, to);
+        }
+    }
+
+    void TryHitSegment(Vector3 from, Vector3 to)
+    {
         Collider col = GetComponent<Collider>();
         Vector3 center = col != null ? col.bounds.center : transform.position;
         float radius = col != null
             ? Mathf.Max(col.bounds.extents.x, Mathf.Max(col.bounds.extents.y, col.bounds.extents.z))
             : 0.25f;
         radius *= Mathf.Max(1f, hitRadiusMultiplier);
-        float sqrRadius = radius * radius;
 
-        for (int i = list.Count - 1; i >= 0; i--)
+        if (SqrDistancePointSegment(from, to, center) <= radius * radius)
         {
-            Arrow arrow = list[i];
-            if (arrow == null)
-            {
-                list.RemoveAt(i);
-                continue;
-            }
-            if (!arrow.IsFlying) continue;
-
-            if (SqrDistancePointSegment(arrow.PrevPosition, arrow.Position, center) <= sqrRadius)
-            {
-                Pop();
-                return;
-            }
+            Pop();
         }
     }
 

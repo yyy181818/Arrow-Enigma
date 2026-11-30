@@ -60,6 +60,10 @@ public class Arrow : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (IsFlying)
+        {
+            Balloon.HitSegmentAll(PrevPosition, transform.position);
+        }
         PrevPosition = transform.position;
     }
 
