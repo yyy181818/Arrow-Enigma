@@ -145,30 +145,39 @@ public class Balloon : MonoBehaviour
         Active.Remove(this);
     }
 
-    /// <summary>由箭每帧调用：用线段扫过所有气球，避免高速穿透漏判。</summary>
-    public static void HitSegmentAll(Vector3 from, Vector3 to)
+    /// <summary>
+    /// 由箭每帧调用：把箭杆当成一条会移动的线段，从上一帧位置扫到当前帧位置。
+    /// axis + halfLen 描述箭杆在本地空间的方向和长度。
+    /// </summary>
+    public static void HitSwept(Vector3 prevCenter, Vector3 center, Vector3 axis, float halfLen)
     {
+        if (halfLen < 0.001f) return;
+        if (Active.Count == 0) return;
+
+        Vector3 a = prevCenter - axis * halfLen;
+        Vector3 b = center + axis * halfLen;
+
         for (int i = Active.Count - 1; i >= 0; i--)
         {
-            Balloon b = Active[i];
-            if (b == null)
+            Balloon balloon = Active[i];
+            if (balloon == null)
             {
                 Active.RemoveAt(i);
                 continue;
             }
-            if (b.IsPopped) continue;
-            b.TryHitSegment(from, to);
+            if (balloon.IsPopped) continue;
+            balloon.TryHitSwept(a, b);
         }
     }
 
-    void TryHitSegment(Vector3 from, Vector3 to)
+    void TryHitSwept(Vector3 from, Vector3 to)
     {
         Collider col = GetComponent<Collider>();
         Vector3 center = col != null ? col.bounds.center : transform.position;
         float radius = col != null
             ? Mathf.Max(col.bounds.extents.x, Mathf.Max(col.bounds.extents.y, col.bounds.extents.z))
             : 0.25f;
-        radius *= Mathf.Max(1f, hitRadiusMultiplier);
+        radius = radius * Mathf.Max(1f, hitRadiusMultiplier) + 0.1f;
 
         if (SqrDistancePointSegment(from, to, center) <= radius * radius)
         {

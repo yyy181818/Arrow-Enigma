@@ -58,12 +58,38 @@ public class Arrow : MonoBehaviour
         get { return !isDone && recycleTimer < 0f && gameObject.activeInHierarchy; }
     }
 
+    private Vector3 _prevHitCenter;
+
     private void LateUpdate()
     {
+        Collider col = GetComponent<Collider>();
+        if (col == null)
+        {
+            _prevHitCenter = transform.position;
+            PrevPosition = transform.position;
+            return;
+        }
+
+        // 用 transform 直接算箭杆的世界中心，避免物理同步延迟导致 bounds 落后一帧
+        BoxCollider box = col as BoxCollider;
+        Vector3 localCenter = box != null ? box.center : Vector3.zero;
+        Vector3 localSize = box != null ? box.size : Vector3.one * 0.15f;
+
+        Vector3 center = transform.TransformPoint(localCenter);
+        Vector3 scale = transform.lossyScale;
+
         if (IsFlying)
         {
-            Balloon.HitSegmentAll(PrevPosition, transform.position);
+            // 箭杆可能沿本地 X/Y/Z 任一轴，三条轴都扫一遍（细的那两条不会误判）
+            Balloon.HitSwept(_prevHitCenter, center, transform.right,
+                localSize.x * 0.5f * Mathf.Abs(scale.x));
+            Balloon.HitSwept(_prevHitCenter, center, transform.up,
+                localSize.y * 0.5f * Mathf.Abs(scale.y));
+            Balloon.HitSwept(_prevHitCenter, center, transform.forward,
+                localSize.z * 0.5f * Mathf.Abs(scale.z));
         }
+
+        _prevHitCenter = center;
         PrevPosition = transform.position;
     }
 
