@@ -23,7 +23,7 @@ app:
       cover: store/demo-cover.png
 
 version:
-  name: 1.0.0
+  name: 1.0.1
   notes: 首个版本
 
 build:
