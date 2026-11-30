@@ -32,6 +32,12 @@ public class Balloon : MonoBehaviour
     [Tooltip("箭矢/子弹脚本的类名（精确匹配）")]
     public string[] arrowScriptNames = { "Arrow", "ArrowController", "PaoDan", "Bullet", "Projectile" };
 
+    [Header("距离判定（不依赖物理引擎，防高速穿透）")]
+    [Tooltip("箭经过气球中心多近算命中；会乘以碰撞体半径")]
+    public float hitRadiusMultiplier = 1.6f;
+    [Tooltip("开启后每帧检测飞行中的箭，真机高速箭也能命中")]
+    public bool useDistanceHitCheck = true;
+
     [Header("线索")]
     [Tooltip(">= 0 表示这个气球带着第几条线索；-1 表示普通气球")]
     public int clueIndex = -1;
@@ -121,6 +127,52 @@ public class Balloon : MonoBehaviour
         {
             _body.Rotate(0f, spinSpeed * Time.deltaTime, 0f, Space.World);
         }
+
+        if (useDistanceHitCheck) CheckArrowHits();
+    }
+
+    /// <summary>
+    /// 不依赖物理引擎的命中判定：把箭这一帧走过的线段和气球球心做距离比较。
+    /// 这样即使箭一帧跨过整个气球（隧穿）也能命中。
+    /// </summary>
+    void CheckArrowHits()
+    {
+        var list = Arrow.Flying;
+        if (list.Count == 0) return;
+
+        Collider col = GetComponent<Collider>();
+        Vector3 center = col != null ? col.bounds.center : transform.position;
+        float radius = col != null
+            ? Mathf.Max(col.bounds.extents.x, Mathf.Max(col.bounds.extents.y, col.bounds.extents.z))
+            : 0.25f;
+        radius *= Mathf.Max(1f, hitRadiusMultiplier);
+        float sqrRadius = radius * radius;
+
+        for (int i = list.Count - 1; i >= 0; i--)
+        {
+            Arrow arrow = list[i];
+            if (arrow == null)
+            {
+                list.RemoveAt(i);
+                continue;
+            }
+            if (!arrow.IsFlying) continue;
+
+            if (SqrDistancePointSegment(arrow.PrevPosition, arrow.Position, center) <= sqrRadius)
+            {
+                Pop();
+                return;
+            }
+        }
+    }
+
+    static float SqrDistancePointSegment(Vector3 a, Vector3 b, Vector3 p)
+    {
+        Vector3 ab = b - a;
+        float len = ab.sqrMagnitude;
+        if (len < 0.000001f) return (p - a).sqrMagnitude;
+        float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / len);
+        return (a + ab * t - p).sqrMagnitude;
     }
 
     void OnTriggerEnter(Collider other)

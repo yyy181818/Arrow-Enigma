@@ -42,8 +42,31 @@ public class Arrow : MonoBehaviour
     [Header("打中灰靶（不得分）时的音效，留空则不播")]
     public AudioClip missSound;
 
+    /// <summary>正在飞行的箭（气球命中判定用，不依赖物理引擎）。</summary>
+    public static readonly List<Arrow> Flying = new List<Arrow>(32);
+
     private AudioSource audioSource;
     private bool isDone;
+
+    /// <summary>上一帧结束时的位置，和当前位置组成线段，避免高速穿透漏判。</summary>
+    public Vector3 PrevPosition { get; private set; }
+
+    public Vector3 Position { get { return transform.position; } }
+
+    public bool IsFlying
+    {
+        get { return !isDone && recycleTimer < 0f && gameObject.activeInHierarchy; }
+    }
+
+    private void LateUpdate()
+    {
+        PrevPosition = transform.position;
+    }
+
+    private void OnDisable()
+    {
+        Flying.Remove(this);
+    }
 
     /// <summary>本次发射的回收回调</summary>
     private System.Action<Arrow> recycleCallback;
@@ -89,6 +112,9 @@ public class Arrow : MonoBehaviour
         {
             transform.rotation = Quaternion.LookRotation(forward.normalized, Vector3.up);
         }
+
+        PrevPosition = transform.position;
+        if (!Flying.Contains(this)) Flying.Add(this);
 
         transform.DOPath(posList.ToArray(), moveTime)
             .SetEase(Ease.Linear)
@@ -184,6 +210,7 @@ public class Arrow : MonoBehaviour
     /// </summary>
     private void StopVisual()
     {
+        Flying.Remove(this);
         var col = GetComponent<Collider>();
         if (col != null) col.enabled = false;
         if (trail != null) trail.Stop();
@@ -214,6 +241,7 @@ public class Arrow : MonoBehaviour
 
         isDone = true;
         recycleTimer = -1f;
+        Flying.Remove(this);
         transform.DOKill();
 
         var col = GetComponent<Collider>();
